@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Галерея изображений</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>📷 Галерея изображений</h1>
+        
+        <div class="controls">
+            <button onclick="loadImages()">🔄 Обновить галерею</button>
+            <button onclick="loadByCategory('природа')">🌲 Природа</button>
+            <button onclick="loadByCategory('город')">🏙️ Город</button>
+            <input type="number" id="limit" placeholder="Лимит" min="1" style="padding: 5px;">
+            <button onclick="loadWithLimit()">📏 С лимитом</button>
+            <button onclick="showAllCategories()">📂 Все категории</button>
+        </div>
+
+        <div class="add-form">
+            <h3>➕ Добавить новое изображение</h3>
+            <input type="text" id="title" placeholder="Название *" required>
+            <input type="text" id="url" placeholder="URL изображения *" required>
+            <input type="text" id="category" placeholder="Категория (город/природа)" value="природа">
+            <button onclick="addImage()" style="background: #28a745;">Добавить</button>
+            <p style="color: #666; font-size: 12px; margin-top: 5px;">* - обязательные поля</p>
+        </div>
+
+        <div class="stats">
+            <p id="stats">Всего изображений: 0 | Показано: 0</p>
+        </div>
+
+        <div id="gallery" class="gallery">
+            <!-- Здесь будут отображаться изображения -->
+        </div>
+        
+        <div id="details" class="details-panel">
+            <h3>📋 Детали изображения</h3>
+            <div id="image-details">
+                <p>Выберите изображение для просмотра деталей</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = '/api/gallery';
+        let currentImages = [];
+        
+        // Загрузить все изображения при загрузке страницы
+        window.onload = loadImages;
+        
+        async function loadImages() {
+            try {
+                showLoading(true);
+                const response = await fetch(API_URL);
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentImages = data.data;
+                    displayImages(currentImages);
+                    updateStats(currentImages.length, currentImages.length);
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                alert('Ошибка загрузки изображений');
+            } finally {
+                showLoading(false);
+            }
+        }
+        
+        async function loadByCategory(category) {
+            try {
+                showLoading(true);
+                const response = await fetch(`${API_URL}/category/${category}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentImages = data.data;
+                    displayImages(currentImages);
+                    updateStats(images.length, currentImages.length, category);
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                alert('Ошибка загрузки категории');
+            } finally {
+                showLoading(false);
+            }
+        }
+        
+        async function loadWithLimit() {
+            const limit = document.getElementById('limit').value;
+            if (!limit || limit < 1) {
+                alert('Введите корректный лимит');
+                return;
+            }
+            
+            try {
+                showLoading(true);
+                const response = await fetch(`${API_URL}?limit=${limit}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentImages = data.data;
+                    displayImages(currentImages);
+                    updateStats(images.length, currentImages.length, null, limit);
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                alert('Ошибка загрузки с лимитом');
+            } finally {
+                showLoading(false);
+            }
+        }
+        
+        async function showAllCategories() {
+            loadImages();
+        }
+        
+        async function addImage() {
+            const title = document.getElementById('title').value.trim();
+            const url = document.getElementById('url').value.trim();
+            const category = document.getElementById('category').value.trim();
+            
+            if (!title || !url) {
+                alert('Заполните название и URL изображения!');
+                return;
+            }
+            
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ 
+                        title, 
+                        url, 
+                        category: category || 'без категории' 
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    alert('✅ Изображение успешно добавлено!');
+                    
+                    // Очистка формы
+                    document.getElementById('title').value = '';
+                    document.getElementById('url').value = '';
+                    document.getElementById('category').value = 'природа';
+                    
+                    // Автоматически обновляем галерею
+                    await loadImages();
+                    
+                    // Показываем добавленное изображение в деталях
+                    showImageDetails(result.data.id);
+                } else {
+                    alert('❌ Ошибка: ' + result.error);
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                alert('❌ Ошибка при добавлении изображения');
+            }
+        }
+        
+        async function deleteImage(id) {
+            if (!confirm('Вы уверены, что хотите удалить это изображение?')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_URL}/${id}`, {
+                    method: 'DELETE'
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    alert('✅ Изображение удалено!');
+                    
+                    // Обновляем галерею
+                    await loadImages();
+                    
+                    // Скрываем панель деталей
+                    document.getElementById('details').style.display = 'none';
+                } else {
+                    alert('❌ Ошибка: ' + result.error);
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                alert('❌ Ошибка при удалении изображения');
+            }
+        }
+        
+        async function showImageDetails(id) {
+            try {
+                const response = await fetch(`${API_URL}/${id}`);
+                const result = await response.json();
+                
+                if (result.success) {
+                    const image = result.data;
+                    
+                    document.getElementById('image-details').innerHTML = `
+                        <div class="detail-item">
+                            <img src="${image.url}" alt="${image.title}" 
+                                 onerror="this.src='https://via.placeholder.com/300x200?text=Ошибка+загрузки'">
+                        </div>
+                        <div class="detail-item">
+                            <p><strong>ID:</strong> ${image.id}</p>
+                            <p><strong>Название:</strong> ${image.title}</p>
+                            <p><strong>Категория:</strong> ${image.category}</p>
+                            <p><strong>URL:</strong> <a href="${image.url}" target="_blank">${image.url}</a></p>
+                            ${image.createdAt ? `<p><strong>Добавлено:</strong> ${new Date(image.createdAt).toLocaleString()}</p>` : ''}
+                        </div>
+                        <div class="actions">
+                            <button onclick="editImage(${image.id})" style="background: #ffc107;">✏️ Редактировать</button>
+                            <button onclick="deleteImage(${image.id})" style="background: #dc3545;">🗑️ Удалить</button>
+                        </div>
+                    `;
+                    
+                    // Показываем панель деталей
+                    document.getElementById('details').style.display = 'block';
+                    
+                    // Прокручиваем к деталям
+                    document.getElementById('details').scrollIntoView({ behavior: 'smooth' });
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+            }
+        }
+        
+        async function editImage(id) {
+            const image = currentImages.find(img => img.id === id);
+            if (!image) return;
+            
+            const newTitle = prompt('Введите новое название:', image.title);
+            if (!newTitle) return;
+            
+            const newCategory = prompt('Введите новую категорию:', image.category);
+            
+            try {
+                const response = await fetch(`${API_URL}/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        title: newTitle, 
+                        category: newCategory 
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    alert('✅ Изображение обновлено!');
+                    await loadImages();
+                    showImageDetails(id);
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                alert('❌ Ошибка при обновлении');
+            }
+        }
+        
+        function displayImages(images) {
+            const gallery = document.getElementById('gallery');
+            
+            if (!images || images.length === 0) {
+                gallery.innerHTML = '<p class="no-images">😔 Изображений пока нет. Добавьте первое!</p>';
+                return;
+            }
+            
+            gallery.innerHTML = '';
+            
+            images.forEach(image => {
+                const card = document.createElement('div');
+                card.className = 'image-card';
+                card.innerHTML = `
+                    <div class="card-header">
+                        <span class="badge">${image.category}</span>
+                        <span class="image-id">#${image.id}</span>
+                    </div>
+                    <img src="${image.url}" alt="${image.title}" 
+                         onerror="this.src='https://via.placeholder.com/250x200?text=Нет+изображения'"
+                         onclick="showImageDetails(${image.id})">
+                    <h4>${image.title}</h4>
+                    <button onclick="showImageDetails(${image.id})">👁️ Подробнее</button>
+                `;
+                gallery.appendChild(card);
+            });
+        }
+        
+        function updateStats(total, showing, category = null, limit = null) {
+            let statsText = `Всего изображений: ${total} | Показано: ${showing}`;
+            
+            if (category) {
+                statsText += ` | Категория: ${category}`;
+            }
+            
+            if (limit) {
+                statsText += ` | Лимит: ${limit}`;
+            }
+            
+            document.getElementById('stats').textContent = statsText;
+        }
+        
+        function showLoading(show) {
+            const gallery = document.getElementById('gallery');
+            if (show) {
+                gallery.innerHTML = '<p class="loading">⏳ Загрузка...</p>';
+            }
+        }
+        
+        // Глобальная переменная images для updateStats
+        const images = currentImages;
+    </script>
+</body>
+</html>
